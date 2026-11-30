@@ -88,7 +88,11 @@ public class CollectionsPractice {
         propertiesById.put(p3.getPropertyId(), p3);
 
         LekkiProperty found = propertiesById.get(2L);
-        System.out.println("Property with ID 2: " + found.getType() + " owned by " + found.getOwner());
+        if (found != null) {
+            System.out.println("Property with ID 2: " + found.getType() + " owned by " + found.getOwner());
+        } else {
+            System.out.println("No property found with ID 2");
+        }
         System.out.println("Contains ID 5? " + propertiesById.containsKey(5L));
 
         for (Map.Entry<Long, LekkiProperty> entry : propertiesById.entrySet()) {
@@ -105,7 +109,10 @@ public class CollectionsPractice {
         approvalQueue.offer(p2);
         approvalQueue.offer(p3);
 
-        System.out.println("Next in line: " + approvalQueue.peek().getType());
+        LekkiProperty nextUp = approvalQueue.peek();
+        if (nextUp != null) {
+            System.out.println("Next in line: " + nextUp.getType());
+        }
         while (!approvalQueue.isEmpty()) {
             LekkiProperty next = approvalQueue.poll();
             System.out.println("Approving property " + next.getPropertyId() + " (" + next.getType() + ")");
@@ -143,7 +150,7 @@ public class CollectionsPractice {
     // Exception and System
     private static void exceptionAndSystemPractice() {
         System.out.println("=== Exception and System ===");
-        long start = System.currentTimeMillis();
+        long start = System.nanoTime();
 
         try {
             int bedrooms = Integer.parseInt("four");
@@ -152,9 +159,9 @@ public class CollectionsPractice {
             System.err.println("Could not read the number of bedrooms: " + e.getMessage());
         }
 
-        long end = System.currentTimeMillis();
+        long end = System.nanoTime();
         System.out.println("Java version: " + System.getProperty("java.version"));
-        System.out.println("Time taken: " + (end - start) + " ms");
+        System.out.println("Time taken: " + (end - start) / 1_000_000.0 + " ms");
     }
 
     private static LekkiProperty createProperty(long id, String type, String owner) {
