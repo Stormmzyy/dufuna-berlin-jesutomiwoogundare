@@ -13,6 +13,9 @@ public class SimpleLekkiPropertyRepositoryImpl implements SimpleLekkiPropertyRep
 
     @Override
     public LekkiProperty save(LekkiProperty property) {
+        if (property == null) {
+            throw new IllegalArgumentException("Property cannot be null");
+        }
         properties.put(property.getPropertyId(), property);
         return property;
     }
@@ -29,6 +32,9 @@ public class SimpleLekkiPropertyRepositoryImpl implements SimpleLekkiPropertyRep
 
     @Override
     public LekkiProperty update(LekkiProperty property) {
+        if (property == null) {
+            throw new IllegalArgumentException("Property cannot be null");
+        }
         if (!properties.containsKey(property.getPropertyId())) {
             throw new IllegalArgumentException(
                     "No property found with ID " + property.getPropertyId());

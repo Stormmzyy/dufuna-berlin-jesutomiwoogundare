@@ -4,12 +4,14 @@ import com.dufuna.berlin.jesutomiwoogundare.lekki.repository.SimpleLekkiProperty
 import com.dufuna.berlin.jesutomiwoogundare.model.LekkiProperty;
 
 import java.util.List;
+import java.util.Objects;
 
 public class MockLekkiPropertyService implements LekkiPropertyService {
 
     private final SimpleLekkiPropertyRepository repository;
 
     public MockLekkiPropertyService(SimpleLekkiPropertyRepository repository) {
+        Objects.requireNonNull(repository, "repository must not be null");
         this.repository = repository;
     }
 
