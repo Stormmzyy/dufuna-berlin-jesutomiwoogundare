@@ -5,7 +5,7 @@ This repository contains my work for the Dufuna Java Programme (Berlin cohort). 
 So far the project contains three runnable console applications:
 
 - **AddressApp**: an introductory program that prints a greeting.
-- **MockLekkiPropertyApp**: a small property application that models a Lekki property, saves it through a service interface and reads it back using a mock implementation.
+- **MockLekkiPropertyApp**: a property application that manages multiple Lekki properties through a layered architecture (App -> Service -> Repository -> HashMap), supporting save, retrieve, list and update operations.
 - **CollectionsPractice**: a practice program that explores core Java classes and collections using `LekkiProperty` objects.
 
 ## Sprint Progress
@@ -16,6 +16,7 @@ So far the project contains three runnable console applications:
 | 2 | Maven project and HelloWorld | Created the `address` Maven project and the `AddressApp` class, which prints `Hello, World!`. | `main` |
 | 3 | Lekki Property application | Added the `LekkiProperty` model, the `LekkiPropertyService` interface, the `MockLekkiPropertyService` implementation and the `MockLekkiPropertyApp` entry point. | `feature/jcc_Sprint3` |
 | 4 | Java classes and collections | Added `CollectionsPractice`, a program that practises `ArrayList`, `HashSet`, `TreeSet`, `HashMap`, `Queue` (`ArrayDeque`), `String`, `Object`, `Exception` and `System`. | `feature/jcc_Sprint4` |
+| 5 | Repository with Java Collections | Added `SimpleLekkiPropertyRepository` interface and `SimpleLekkiPropertyRepositoryImpl` (backed by `HashMap`). Expanded `LekkiPropertyService` with `getProperties` and `updateProperty`, connected `MockLekkiPropertyService` to the repository, and rewrote `MockLekkiPropertyApp` to manage multiple properties. Moved the service classes into `lekki.service` and introduced the `lekki.repository` package. | `feature/jcc_Sprint5` |
 
 ## Tech Stack
 
@@ -79,23 +80,35 @@ Expected output:
 Hello, World!
 ```
 
-### MockLekkiPropertyApp (Sprint 3)
+### MockLekkiPropertyApp (Sprint 3, updated in Sprint 5)
 
-The app creates a `LekkiProperty`, saves it through `MockLekkiPropertyService`, retrieves it by its ID and prints it.
+The app creates several `LekkiProperty` objects, saves them through the service layer, retrieves them individually and as a list, updates one and exercises edge cases. The layering is App -> Service -> Repository -> HashMap: `MockLekkiPropertyApp` calls `MockLekkiPropertyService`, which delegates to `SimpleLekkiPropertyRepositoryImpl`, which stores properties in a `HashMap<Long, LekkiProperty>`.
 
 ```bash
 java -cp target/classes com.dufuna.berlin.jesutomiwoogundare.lekki.MockLekkiPropertyApp
 ```
 
-Expected output:
+Sample output (excerpt):
 
 ```
+=== Saving properties ===
 MockLekkiPropertyService.saveProperty called
+Saved property 1 (Duplex)
+MockLekkiPropertyService.saveProperty called
+Saved property 2 (Bungalow)
+MockLekkiPropertyService.saveProperty called
+Saved property 3 (Apartment)
+
+=== Retrieving property with ID 2 ===
 MockLekkiPropertyService.getProperty called
-LekkiProperty{propertyId=1, address='12 Admiralty Way, Lekki Phase 1, Lagos', type='Duplex', noOfBedrooms=4, noOfSittingRooms=2, noOfKitchens=1, noOfBathrooms=4, noOfToilets=5, owner='Jesutomiwo Ogundare', description='Fully detached duplex with a boys' quarters', validFrom=2026-01-01, validTo=2027-12-31}
+LekkiProperty{propertyId=2, address='5 Fola Osibo Street, Lekki Phase 1, Lagos', type='Bungalow', noOfBedrooms=3, noOfSittingRooms=1, noOfKitchens=1, noOfBathrooms=3, noOfToilets=4, owner='Tunde Bello', description='Bungalow in Lekki', validFrom=2026-01-01, validTo=2027-12-31}
+
+=== Retrieving all properties ===
+MockLekkiPropertyService.getProperties called
+Total properties: 3
 ```
 
-The mock service holds a single property in memory. `getProperty` returns the last saved property regardless of the ID passed in, and nothing is persisted between runs.
+The full output also includes sections for updating a property and handling edge cases (looking up a missing ID, attempting to update a non-existent property). Nothing is persisted between runs.
 
 ### CollectionsPractice (Sprint 4)
 
@@ -157,14 +170,17 @@ The full output also includes sections for Queue, String, Object, Exception and 
                             ├── address
                             │   └── AddressApp.java
                             ├── lekki
-                            │   └── MockLekkiPropertyApp.java
+                            │   ├── MockLekkiPropertyApp.java
+                            │   ├── repository
+                            │   │   ├── SimpleLekkiPropertyRepository.java
+                            │   │   └── SimpleLekkiPropertyRepositoryImpl.java
+                            │   └── service
+                            │       ├── LekkiPropertyService.java
+                            │       └── MockLekkiPropertyService.java
                             ├── model
                             │   └── LekkiProperty.java
-                            ├── practice
-                            │   └── CollectionsPractice.java
-                            └── service
-                                ├── LekkiPropertyService.java
-                                └── MockLekkiPropertyService.java
+                            └── practice
+                                └── CollectionsPractice.java
 ```
 
 All packages sit under the base package `com.dufuna.berlin.jesutomiwoogundare`.
@@ -172,10 +188,11 @@ All packages sit under the base package `com.dufuna.berlin.jesutomiwoogundare`.
 | Package | Sprint | Contents |
 | --- | --- | --- |
 | `address` | 2 | `AddressApp`, the HelloWorld entry point. |
-| `lekki` | 3 | `MockLekkiPropertyApp`, the entry point that builds a sample property and uses the service to save and retrieve it. |
+| `lekki` | 3 | `MockLekkiPropertyApp`, the entry point that creates multiple properties and exercises save, retrieve, list and update operations through the service and repository layers. |
+| `lekki.repository` | 5 | `SimpleLekkiPropertyRepository`, an interface declaring `save`, `findById`, `findAll` and `update`, and `SimpleLekkiPropertyRepositoryImpl`, a `HashMap`-backed implementation. |
+| `lekki.service` | 3, 5 | `LekkiPropertyService`, an interface with `saveProperty`, `getProperty`, `getProperties` and `updateProperty`, and `MockLekkiPropertyService`, which delegates each call to a `SimpleLekkiPropertyRepository` and logs to the console. Moved from `service` to `lekki.service` in Sprint 5. |
 | `model` | 3 | `LekkiProperty`, a plain Java class describing a property: ID, address, type, room counts (bedrooms, sitting rooms, kitchens, bathrooms, toilets), owner, description and a validity period (`validFrom` and `validTo` as `LocalDate`). It provides getters and setters and overrides `toString`, `equals` and `hashCode`. |
 | `practice` | 4 | `CollectionsPractice`, a program that creates sample `LekkiProperty` objects and uses them to practise `ArrayList`, `HashSet`, `TreeSet`, `HashMap`, `Queue` (`ArrayDeque`), `String`, `Object`, `Exception` and `System`. |
-| `service` | 3 | `LekkiPropertyService`, an interface with `saveProperty(LekkiProperty)` and `getProperty(long)`, and `MockLekkiPropertyService`, an in-memory implementation that logs each call to the console. |
 
 Build output goes to `target/`, which is not tracked in Git.
 
@@ -234,7 +251,7 @@ Build output (`target/`) and IDE-specific files (`.idea/`, `*.iml`) are excluded
 - Branches are named `feature/jcc_SprintN`, where `N` is the sprint number.
 - Class names match their file names (for example, `LekkiProperty` lives in `LekkiProperty.java`).
 - Package names mirror the directory structure under `src/main/java`.
-- Packages are grouped by role: `model` for data classes, `service` for service interfaces and their implementations, and one package per application entry point.
+- Packages are grouped by role: `model` for data classes, `lekki.service` for service interfaces and their implementations, `lekki.repository` for repository interfaces and their implementations, and one package per application entry point.
 - Services are written against an interface (`LekkiPropertyService`) so the mock implementation can later be replaced without changing the calling code.
 - `pom.xml` stays at the root of the project.
 
