@@ -18,7 +18,7 @@ So far the project contains three runnable console applications and one Spring B
 | 3 | Lekki Property application | Added the `LekkiProperty` model, the `LekkiPropertyService` interface, the `MockLekkiPropertyService` implementation and the `MockLekkiPropertyApp` entry point. | `feature/jcc_Sprint3` |
 | 4 | Java classes and collections | Added `CollectionsPractice`, a program that practises `ArrayList`, `HashSet`, `TreeSet`, `HashMap`, `Queue` (`ArrayDeque`), `String`, `Object`, `Exception` and `System`. | `feature/jcc_Sprint4` |
 | 5 | Repository with Java Collections | Added `SimpleLekkiPropertyRepository` interface and `SimpleLekkiPropertyRepositoryImpl` (backed by `HashMap`). Expanded `LekkiPropertyService` with `getProperties` and `updateProperty`, connected `MockLekkiPropertyService` to the repository, and rewrote `MockLekkiPropertyApp` to manage multiple properties. Moved the service classes into `lekki.service` and introduced the `lekki.repository` package. | `feature/jcc_Sprint5` |
-| 6 | Spring Boot tax calculator and unit testing | Added Spring Boot, Spring Data JPA and H2. Built the `tax` application: a `TaxBracket` entity, a `TaxBracketRepository`, a `TaxCalculatorService` that calculates tax progressively, a `TaxController` exposing `GET /api/tax`, and a config class that seeds the brackets once. Added JUnit 5 and Mockito tests for the tax service, the bracket seeding, `SimpleLekkiPropertyRepositoryImpl` and `MockLekkiPropertyService`. | `feature/jcc_Sprint6` |
+| 6 | Spring Boot tax calculator and unit testing | Added Spring Boot, Spring Data JPA and H2. Built the `tax` application: a `TaxBracket` entity, a `TaxBracketRepository`, a `TaxCalculatorService` that calculates tax progressively, a `TaxController` exposing `GET /api/tax`, and a config class that seeds the brackets once. Added JUnit 5 and Mockito tests for the tax service, the bracket seeding, `SimpleLekkiPropertyRepositoryImpl` and `MockLekkiPropertyService`. Added a `@WebMvcTest` controller test covering the 200 OK and 400 Bad Request paths. | `feature/jcc_Sprint6` |
 
 ## Tech Stack
 
@@ -38,6 +38,7 @@ Dependencies (managed by `spring-boot-starter-parent`):
 | `spring-boot-starter-data-jpa` | compile | `TaxBracket` entity and `TaxBracketRepository` |
 | `h2` | runtime | File database that stores the tax brackets |
 | `spring-boot-starter-test` | test | JUnit 5, Mockito, AssertJ and Spring test support |
+| `spring-boot-starter-webmvc-test` | test | `@WebMvcTest` slice tests and MockMvc for controller testing |
 
 The console applications (`AddressApp`, `MockLekkiPropertyApp`, `CollectionsPractice`) still use only the Java standard library.
 
@@ -244,7 +245,7 @@ Note: the totals follow the bracket rules exactly. The reference Excel video wor
 
 ## Running the Tests
 
-The tests use JUnit 5, Mockito and AssertJ, and live in `src/test/java` under the same packages as the classes they test.
+The tests use JUnit 5, Mockito, AssertJ and MockMvc, and live in `src/test/java` under the same packages as the classes they test.
 
 Run all tests:
 
@@ -264,6 +265,7 @@ mvn test -Dtest=TaxCalculatorServiceImplTest
 | `TaxBracketDataInitializerTest` | A `@SpringBootTest` that checks the 5 brackets are seeded on startup and that running the seeder again does not duplicate them. |
 | `SimpleLekkiPropertyRepositoryImplTest` | `save`, `findById` (existing and missing ID), `findAll` (empty and non-empty), `update` (existing and missing ID) and null properties. |
 | `MockLekkiPropertyServiceTest` | Each service method against a real `SimpleLekkiPropertyRepositoryImpl`, plus the null repository check in the constructor. |
+| `TaxControllerTest` | A `@WebMvcTest` that verifies the `200 OK` JSON response (income, totalTax, breakdown) and the three `400 Bad Request` error paths (negative, non-numeric and missing income). |
 
 The Spring Boot test uses an in-memory H2 database (configured in `src/test/resources/application.properties`), so running the tests never touches `./data`.
 
