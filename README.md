@@ -19,6 +19,7 @@ So far the project contains three runnable console applications and one Spring B
 | 4 | Java classes and collections | Added `CollectionsPractice`, a program that practises `ArrayList`, `HashSet`, `TreeSet`, `HashMap`, `Queue` (`ArrayDeque`), `String`, `Object`, `Exception` and `System`. | `feature/jcc_Sprint4` |
 | 5 | Repository with Java Collections | Added `SimpleLekkiPropertyRepository` interface and `SimpleLekkiPropertyRepositoryImpl` (backed by `HashMap`). Expanded `LekkiPropertyService` with `getProperties` and `updateProperty`, connected `MockLekkiPropertyService` to the repository, and rewrote `MockLekkiPropertyApp` to manage multiple properties. Moved the service classes into `lekki.service` and introduced the `lekki.repository` package. | `feature/jcc_Sprint5` |
 | 6 | Spring Boot tax calculator and unit testing | Added Spring Boot, Spring Data JPA and H2. Built the `tax` application: a `TaxBracket` entity, a `TaxBracketRepository`, a `TaxCalculatorService` that calculates tax progressively, a `TaxController` exposing `GET /api/tax`, and a config class that seeds the brackets once. Added JUnit 5 and Mockito tests for the tax service, the bracket seeding, `SimpleLekkiPropertyRepositoryImpl` and `MockLekkiPropertyService`. Added a `@WebMvcTest` controller test covering the 200 OK and 400 Bad Request paths. | `feature/jcc_Sprint6` |
+| 7 | REST API, validation, Swagger and actuator | Exposed the tax calculator as a versioned REST API under `/api/v1/tax` with POST and GET calculate endpoints, a GET brackets endpoint, request/response DTOs (Java records), Bean Validation, a global exception handler for consistent JSON errors, CORS configuration, springdoc-openapi Swagger UI and Spring Boot Actuator health endpoint. Added `@WebMvcTest` controller tests for all 200 and 400 paths, a unit test for `getBrackets()`, and a `@SpringBootTest` integration test. | `feature/jcc_Sprint7` |
 
 ## Tech Stack
 
@@ -39,6 +40,9 @@ Dependencies (managed by `spring-boot-starter-parent`):
 | `h2` | runtime | File database that stores the tax brackets |
 | `spring-boot-starter-test` | test | JUnit 5, Mockito, AssertJ and Spring test support |
 | `spring-boot-starter-webmvc-test` | test | `@WebMvcTest` slice tests and MockMvc for controller testing |
+| `spring-boot-starter-validation` | compile | Bean Validation (`@NotNull`, `@DecimalMin`) on request DTOs |
+| `spring-boot-starter-actuator` | compile | Health endpoint at `/actuator/health` |
+| `springdoc-openapi-starter-webmvc-ui` | compile | Swagger UI at `/swagger-ui.html` and OpenAPI spec at `/v3/api-docs` |
 
 The console applications (`AddressApp`, `MockLekkiPropertyApp`, `CollectionsPractice`) still use only the Java standard library.
 
@@ -160,9 +164,9 @@ ID 3 -> Apartment
 
 The full output also includes sections for Queue, String, Object, Exception and System.
 
-### TaxCalculatorApplication (Sprint 6)
+### TaxCalculatorApplication (Sprint 6, updated in Sprint 7)
 
-A Spring Boot application that calculates Australian resident income tax. The layering is Controller -> Service -> Repository -> H2: `TaxController` calls `TaxCalculatorServiceImpl`, which loads the brackets through `TaxBracketRepository` from an H2 file database.
+A Spring Boot application that calculates Australian resident income tax. The layering is Controller -> Service -> Repository -> H2: `TaxController` calls `TaxCalculatorServiceImpl`, which loads the brackets through `TaxBracketRepository` from an H2 file database. The controller uses request/response DTOs (Java records) and never exposes the JPA entity directly.
 
 Start it with either of these commands from the project root:
 
@@ -186,19 +190,27 @@ On the first start, `TaxBracketDataInitializer` creates the H2 database in `./da
 | 90,000 to 180,000 | 37% |
 | 180,000 and above | 45% |
 
-#### Endpoint
+#### REST API
 
-`GET /api/tax?income={amount}`
+All endpoints live under `/api/v1/tax`. The tax is calculated progressively: each bracket taxes only the part of the income that falls inside it, at that bracket's rate. The bracket amounts are added together and the total is rounded to 2 decimal places.
 
-The tax is calculated progressively: each bracket taxes only the part of the income that falls inside it, at that bracket's rate. The bracket amounts are added together and the total is rounded to 2 decimal places.
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/api/v1/tax/calculate` | Calculate tax from a JSON body |
+| GET | `/api/v1/tax/calculate?income={amount}` | Calculate tax from a query parameter |
+| GET | `/api/v1/tax/brackets` | List all tax brackets |
+| GET | `/actuator/health` | Application health check |
+| GET | `/swagger-ui.html` | Swagger UI (interactive API documentation) |
 
-Example request:
+##### POST /api/v1/tax/calculate
 
 ```bash
-curl "http://localhost:8080/api/tax?income=50000"
+curl -X POST http://localhost:8080/api/v1/tax/calculate \
+  -H "Content-Type: application/json" \
+  -d '{"income": 50000}'
 ```
 
-Example response (`200 OK`):
+Response (`200 OK`):
 
 ```json
 {
@@ -214,17 +226,62 @@ Example response (`200 OK`):
 }
 ```
 
+##### GET /api/v1/tax/calculate
+
+```bash
+curl "http://localhost:8080/api/v1/tax/calculate?income=200000"
+```
+
+Returns the same response format as the POST endpoint.
+
+##### GET /api/v1/tax/brackets
+
+```bash
+curl http://localhost:8080/api/v1/tax/brackets
+```
+
+Response (`200 OK`):
+
+```json
+[
+  { "lowerBound": 0.00, "upperBound": 18200.00, "rate": 0.0000 },
+  { "lowerBound": 18200.00, "upperBound": 37000.00, "rate": 0.1900 },
+  { "lowerBound": 37000.00, "upperBound": 90000.00, "rate": 0.3250 },
+  { "lowerBound": 90000.00, "upperBound": 180000.00, "rate": 0.3700 },
+  { "lowerBound": 180000.00, "upperBound": null, "rate": 0.4500 }
+]
+```
+
 `rate` is a decimal fraction (`0.3250` means 32.5%), and `upperBound` is `null` for the top bracket.
 
-Invalid input returns `400 Bad Request` with an error message:
+##### Error format
 
-| Request | Response body |
+All errors return a consistent JSON structure:
+
+```json
+{
+  "timestamp": "2026-12-12T14:00:00",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Income is required",
+  "path": "/api/v1/tax/calculate"
+}
+```
+
+| Request | Message |
 | --- | --- |
-| `/api/tax?income=-5` | `{"error":"Income must not be negative"}` |
-| `/api/tax?income=abc` | `{"error":"Income must be a valid number"}` |
-| `/api/tax` | `{"error":"Income is required"}` |
+| POST with `{"income": -5}` | `Income must be zero or more` |
+| POST with `{}` | `Income is required` |
+| POST with `{bad json}` | `Malformed JSON request body` |
+| GET with `?income=abc` | `Income must be a valid number` |
+| GET without `income` | `Income is required` |
 
-More example totals:
+##### Swagger UI and health
+
+- **Swagger UI**: [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) -- interactive documentation where you can try each endpoint in the browser.
+- **Health**: [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health) -- returns `{"status":"UP"}` when the application is running.
+
+##### More example totals
 
 | Income | Total tax |
 | --- | --- |
@@ -236,6 +293,10 @@ More example totals:
 | 200,000 | 63,097.00 |
 
 Note: the totals follow the bracket rules exactly. The reference Excel video works with rounded cumulative figures, so its totals can differ from this API by about $1 for some incomes.
+
+#### Microservices
+
+The tax calculator is a self-contained Spring Boot application with its own database, REST API and health endpoint. It could run as an independent microservice that other applications call over HTTP: a payroll system, a financial planning tool or a web frontend could each POST an income to `/api/v1/tax/calculate` and receive the tax breakdown without knowing how the calculation works or where the brackets are stored. The versioned API path (`/api/v1/`) allows the service to evolve its contract without breaking existing clients, the CORS configuration lets browser-based applications call it directly, and the Swagger UI makes it easy for new consumers to discover and test the endpoints.
 
 ### From IntelliJ IDEA
 
@@ -265,9 +326,10 @@ mvn test -Dtest=TaxCalculatorServiceImplTest
 | `TaxBracketDataInitializerTest` | A `@SpringBootTest` that checks the 5 brackets are seeded on startup and that running the seeder again does not duplicate them. |
 | `SimpleLekkiPropertyRepositoryImplTest` | `save`, `findById` (existing and missing ID), `findAll` (empty and non-empty), `update` (existing and missing ID) and null properties. |
 | `MockLekkiPropertyServiceTest` | Each service method against a real `SimpleLekkiPropertyRepositoryImpl`, plus the null repository check in the constructor. |
-| `TaxControllerTest` | A `@WebMvcTest` that verifies the `200 OK` JSON response (income, totalTax, breakdown) and the three `400 Bad Request` error paths (negative, non-numeric and missing income). |
+| `TaxControllerTest` | A `@WebMvcTest` covering POST calculate 200, GET calculate 200, GET brackets 200, and all 400 error paths (negative, missing, non-numeric and malformed JSON for both POST and GET). |
+| `TaxApiIntegrationTest` | A `@SpringBootTest` integration test that POSTs to `/api/v1/tax/calculate` end to end and checks that income 50,000 gives totalTax 7,797.00. |
 
-The Spring Boot test uses an in-memory H2 database (configured in `src/test/resources/application.properties`), so running the tests never touches `./data`.
+The Spring Boot tests use an in-memory H2 database (configured in `src/test/resources/application.properties`), so running the tests never touches `./data`.
 
 ## Project Structure
 
@@ -300,11 +362,21 @@ The Spring Boot test uses an in-memory H2 database (configured in `src/test/reso
     │   │                   └── tax
     │   │                       ├── TaxCalculatorApplication.java
     │   │                       ├── config
+    │   │                       │   ├── CorsConfig.java
+    │   │                       │   ├── OpenApiConfig.java
     │   │                       │   └── TaxBracketDataInitializer.java
     │   │                       ├── controller
     │   │                       │   └── TaxController.java
+    │   │                       ├── dto
+    │   │                       │   ├── ApiErrorResponse.java
+    │   │                       │   ├── BracketTaxResponse.java
+    │   │                       │   ├── TaxBracketResponse.java
+    │   │                       │   ├── TaxCalculationRequest.java
+    │   │                       │   └── TaxCalculationResponse.java
     │   │                       ├── entity
     │   │                       │   └── TaxBracket.java
+    │   │                       ├── exception
+    │   │                       │   └── GlobalExceptionHandler.java
     │   │                       ├── repository
     │   │                       │   └── TaxBracketRepository.java
     │   │                       └── service
@@ -328,6 +400,9 @@ The Spring Boot test uses an in-memory H2 database (configured in `src/test/reso
         │                   └── tax
         │                       ├── config
         │                       │   └── TaxBracketDataInitializerTest.java
+        │                       ├── controller
+        │                       │   ├── TaxApiIntegrationTest.java
+        │                       │   └── TaxControllerTest.java
         │                       └── service
         │                           └── TaxCalculatorServiceImplTest.java
         └── resources
@@ -345,11 +420,13 @@ All packages sit under the base package `com.dufuna.berlin.jesutomiwoogundare`.
 | `model` | 3 | `LekkiProperty`, a plain Java class describing a property: ID, address, type, room counts (bedrooms, sitting rooms, kitchens, bathrooms, toilets), owner, description and a validity period (`validFrom` and `validTo` as `LocalDate`). It provides getters and setters and overrides `toString`, `equals` and `hashCode`. |
 | `practice` | 4 | `CollectionsPractice`, a program that creates sample `LekkiProperty` objects and uses them to practise `ArrayList`, `HashSet`, `TreeSet`, `HashMap`, `Queue` (`ArrayDeque`), `String`, `Object`, `Exception` and `System`. |
 | `tax` | 6 | `TaxCalculatorApplication`, the `@SpringBootApplication` entry point for the tax calculator. |
-| `tax.config` | 6 | `TaxBracketDataInitializer`, which seeds the Australian resident tax brackets on startup only when the table is empty. |
-| `tax.controller` | 6 | `TaxController`, the REST controller for `GET /api/tax`, which returns `400 Bad Request` for missing, non-numeric or negative income. |
+| `tax.config` | 6, 7 | `TaxBracketDataInitializer`, which seeds the Australian resident tax brackets on startup only when the table is empty. `CorsConfig`, which allows GET and POST on `/api/**` from any origin. `OpenApiConfig`, which sets the Swagger UI title and description. |
+| `tax.controller` | 6, 7 | `TaxController`, the REST controller for `POST /api/v1/tax/calculate`, `GET /api/v1/tax/calculate` and `GET /api/v1/tax/brackets`. Uses request/response DTOs and delegates to `TaxCalculatorService`. |
+| `tax.dto` | 7 | `TaxCalculationRequest`, `TaxCalculationResponse`, `BracketTaxResponse`, `TaxBracketResponse` and `ApiErrorResponse`, all Java records used for JSON serialization. |
 | `tax.entity` | 6 | `TaxBracket`, a JPA entity with `id`, `lowerBound`, `upperBound` (`null` for the top bracket) and `rate`, all amounts as `BigDecimal`. |
+| `tax.exception` | 7 | `GlobalExceptionHandler`, a `@RestControllerAdvice` that returns consistent `ApiErrorResponse` JSON for validation errors, type mismatches, missing parameters, malformed JSON and business rule violations. |
 | `tax.repository` | 6 | `TaxBracketRepository`, a Spring Data `JpaRepository` with `findAllByOrderByLowerBoundAsc`. |
-| `tax.service` | 6 | `TaxCalculatorService`, the service interface, `TaxCalculatorServiceImpl`, which calculates the tax progressively, and the `TaxCalculationResult` and `BracketTax` records returned as JSON. |
+| `tax.service` | 6, 7 | `TaxCalculatorService`, the service interface with `calculateTax` and `getBrackets`. `TaxCalculatorServiceImpl`, which calculates the tax progressively and maps brackets to DTOs. `TaxCalculationResult` and `BracketTax` records for the domain model. |
 
 Build output goes to `target/` and the H2 database goes to `data/`. Neither is tracked in Git.
 

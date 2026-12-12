@@ -1,5 +1,6 @@
 package com.dufuna.berlin.jesutomiwoogundare.tax.service;
 
+import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxBracketResponse;
 import com.dufuna.berlin.jesutomiwoogundare.tax.entity.TaxBracket;
 import com.dufuna.berlin.jesutomiwoogundare.tax.repository.TaxBracketRepository;
 import org.springframework.stereotype.Service;
@@ -78,5 +79,15 @@ public class TaxCalculatorServiceImpl implements TaxCalculatorService {
                 income.setScale(MONEY_SCALE, ROUNDING),
                 totalTax.setScale(MONEY_SCALE, ROUNDING),
                 breakdown);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<TaxBracketResponse> getBrackets() {
+        return repository.findAllByOrderByLowerBoundAsc().stream()
+                .map(b -> new TaxBracketResponse(b.getLowerBound(), b.getUpperBound(), b.getRate()))
+                .toList();
     }
 }

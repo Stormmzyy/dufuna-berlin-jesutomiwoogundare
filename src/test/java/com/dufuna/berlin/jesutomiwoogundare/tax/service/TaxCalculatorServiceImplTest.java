@@ -1,5 +1,6 @@
 package com.dufuna.berlin.jesutomiwoogundare.tax.service;
 
+import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxBracketResponse;
 import com.dufuna.berlin.jesutomiwoogundare.tax.entity.TaxBracket;
 import com.dufuna.berlin.jesutomiwoogundare.tax.repository.TaxBracketRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -137,5 +138,21 @@ class TaxCalculatorServiceImplTest {
     void constructor_nullRepository_throwsNullPointerException() {
         assertThatThrownBy(() -> new TaxCalculatorServiceImpl(null))
                 .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    @DisplayName("getBrackets returns all brackets as DTOs ordered by lower bound")
+    void getBrackets_returnsBracketDtosOrderedByLowerBound() {
+        givenAustralianResidentBrackets();
+
+        List<TaxBracketResponse> brackets = service().getBrackets();
+
+        assertThat(brackets).hasSize(5);
+        assertThat(brackets.get(0).lowerBound()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(brackets.get(0).upperBound()).isEqualByComparingTo(new BigDecimal("18200"));
+        assertThat(brackets.get(0).rate()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(brackets.get(4).lowerBound()).isEqualByComparingTo(new BigDecimal("180000"));
+        assertThat(brackets.get(4).upperBound()).isNull();
+        assertThat(brackets.get(4).rate()).isEqualByComparingTo(new BigDecimal("0.45"));
     }
 }

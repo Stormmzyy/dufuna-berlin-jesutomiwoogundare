@@ -1,30 +1,35 @@
 package com.dufuna.berlin.jesutomiwoogundare.tax.controller;
 
+import com.dufuna.berlin.jesutomiwoogundare.tax.dto.BracketTaxResponse;
+import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxBracketResponse;
+import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxCalculationRequest;
+import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxCalculationResponse;
+import com.dufuna.berlin.jesutomiwoogundare.tax.service.BracketTax;
 import com.dufuna.berlin.jesutomiwoogundare.tax.service.TaxCalculationResult;
 import com.dufuna.berlin.jesutomiwoogundare.tax.service.TaxCalculatorService;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.MissingServletRequestParameterException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.math.BigDecimal;
-import java.util.Map;
+import java.util.List;
 import java.util.Objects;
 
 /**
- * REST endpoint for calculating income tax.
+ * REST controller for the tax calculation API.
  *
- * <p>{@code GET /api/tax?income=50000} returns the income, the total tax
- * and a per-bracket breakdown as JSON. A missing, non-numeric or negative
- * income results in {@code 400 Bad Request} with an {@code error} message.</p>
+ * <p>All endpoints live under {@code /api/v1/tax}. The controller delegates
+ * to {@link TaxCalculatorService} and never accesses the repository directly.</p>
  */
 @RestController
-@RequestMapping("/api/tax")
+@RequestMapping("/api/v1/tax")
+@Tag(name = "Tax Calculator", description = "Calculate Australian resident income tax")
 public class TaxController {
 
     private final TaxCalculatorService taxCalculatorService;
@@ -40,50 +45,52 @@ public class TaxController {
     }
 
     /**
-     * Calculates the tax for the given income.
+     * Calculates tax for the income provided in a JSON request body.
+     *
+     * @param request the request containing the income
+     * @return the calculation result with income, total tax and breakdown
+     */
+    @PostMapping("/calculate")
+    @Operation(summary = "Calculate tax from a JSON body",
+            description = "Accepts an income in a JSON body and returns the total tax with a per-bracket breakdown.")
+    public TaxCalculationResponse calculateTaxPost(@Valid @RequestBody TaxCalculationRequest request) {
+        return toResponse(taxCalculatorService.calculateTax(request.income()));
+    }
+
+    /**
+     * Calculates tax for the income provided as a query parameter.
      *
      * @param income the annual taxable income
-     * @return the calculation result
+     * @return the calculation result with income, total tax and breakdown
      */
-    @GetMapping
-    public TaxCalculationResult calculateTax(@RequestParam BigDecimal income) {
-        return taxCalculatorService.calculateTax(income);
+    @GetMapping("/calculate")
+    @Operation(summary = "Calculate tax from a query parameter",
+            description = "Accepts an income as a query parameter and returns the total tax with a per-bracket breakdown.")
+    public TaxCalculationResponse calculateTaxGet(@RequestParam BigDecimal income) {
+        return toResponse(taxCalculatorService.calculateTax(income));
     }
 
     /**
-     * Returns 400 when the income is rejected by the service, for example when it is negative.
+     * Returns all stored tax brackets ordered by lower bound.
      *
-     * @param ex the exception thrown by the service
-     * @return a 400 response with the error message
+     * @return the list of brackets
      */
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> handleInvalidIncome(IllegalArgumentException ex) {
-        return badRequest(ex.getMessage());
+    @GetMapping("/brackets")
+    @Operation(summary = "List all tax brackets",
+            description = "Returns the stored tax brackets ordered by lower bound.")
+    public List<TaxBracketResponse> getBrackets() {
+        return taxCalculatorService.getBrackets();
     }
 
-    /**
-     * Returns 400 when the {@code income} parameter is missing.
-     *
-     * @param ex the exception raised by Spring MVC
-     * @return a 400 response with the error message
-     */
-    @ExceptionHandler(MissingServletRequestParameterException.class)
-    public ResponseEntity<Map<String, String>> handleMissingIncome(MissingServletRequestParameterException ex) {
-        return badRequest("Income is required");
+    private TaxCalculationResponse toResponse(TaxCalculationResult result) {
+        List<BracketTaxResponse> breakdown = result.breakdown().stream()
+                .map(this::toBracketResponse)
+                .toList();
+        return new TaxCalculationResponse(result.income(), result.totalTax(), breakdown);
     }
 
-    /**
-     * Returns 400 when the {@code income} parameter is not a number.
-     *
-     * @param ex the exception raised by Spring MVC
-     * @return a 400 response with the error message
-     */
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<Map<String, String>> handleNonNumericIncome(MethodArgumentTypeMismatchException ex) {
-        return badRequest("Income must be a valid number");
-    }
-
-    private ResponseEntity<Map<String, String>> badRequest(String message) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", message));
+    private BracketTaxResponse toBracketResponse(BracketTax bt) {
+        return new BracketTaxResponse(
+                bt.lowerBound(), bt.upperBound(), bt.rate(), bt.taxableAmount(), bt.tax());
     }
 }
