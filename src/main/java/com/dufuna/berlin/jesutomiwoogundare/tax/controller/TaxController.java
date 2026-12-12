@@ -1,5 +1,6 @@
 package com.dufuna.berlin.jesutomiwoogundare.tax.controller;
 
+import com.dufuna.berlin.jesutomiwoogundare.tax.dto.ApiErrorResponse;
 import com.dufuna.berlin.jesutomiwoogundare.tax.dto.BracketTaxResponse;
 import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxBracketResponse;
 import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxCalculationRequest;
@@ -8,6 +9,10 @@ import com.dufuna.berlin.jesutomiwoogundare.tax.service.BracketTax;
 import com.dufuna.berlin.jesutomiwoogundare.tax.service.TaxCalculationResult;
 import com.dufuna.berlin.jesutomiwoogundare.tax.service.TaxCalculatorService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,7 +57,15 @@ public class TaxController {
      */
     @PostMapping("/calculate")
     @Operation(summary = "Calculate tax from a JSON body",
-            description = "Accepts an income in a JSON body and returns the total tax with a per-bracket breakdown.")
+            description = "Accepts an income in a JSON body and returns the total tax with a per-bracket breakdown.",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Tax calculated successfully",
+                            content = @Content(schema = @Schema(implementation = TaxCalculationResponse.class))),
+                    @ApiResponse(responseCode = "400", description = "Invalid, negative, missing or non-numeric income, or malformed JSON",
+                            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class),
+                                    examples = @ExampleObject(value = """
+                                            {"timestamp":"2026-12-12T14:00:00","status":400,"error":"Bad Request","message":"Income is required","path":"/api/v1/tax/calculate"}""")))
+            })
     public TaxCalculationResponse calculateTaxPost(@Valid @RequestBody TaxCalculationRequest request) {
         return toResponse(taxCalculatorService.calculateTax(request.income()));
     }
@@ -65,7 +78,15 @@ public class TaxController {
      */
     @GetMapping("/calculate")
     @Operation(summary = "Calculate tax from a query parameter",
-            description = "Accepts an income as a query parameter and returns the total tax with a per-bracket breakdown.")
+            description = "Accepts an income as a query parameter and returns the total tax with a per-bracket breakdown.",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Tax calculated successfully",
+                            content = @Content(schema = @Schema(implementation = TaxCalculationResponse.class))),
+                    @ApiResponse(responseCode = "400", description = "Invalid, negative, missing or non-numeric income",
+                            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class),
+                                    examples = @ExampleObject(value = """
+                                            {"timestamp":"2026-12-12T14:00:00","status":400,"error":"Bad Request","message":"Income must be a valid number","path":"/api/v1/tax/calculate"}""")))
+            })
     public TaxCalculationResponse calculateTaxGet(@RequestParam BigDecimal income) {
         return toResponse(taxCalculatorService.calculateTax(income));
     }
@@ -77,7 +98,10 @@ public class TaxController {
      */
     @GetMapping("/brackets")
     @Operation(summary = "List all tax brackets",
-            description = "Returns the stored tax brackets ordered by lower bound.")
+            description = "Returns the stored tax brackets ordered by lower bound.",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Brackets retrieved successfully")
+            })
     public List<TaxBracketResponse> getBrackets() {
         return taxCalculatorService.getBrackets();
     }
