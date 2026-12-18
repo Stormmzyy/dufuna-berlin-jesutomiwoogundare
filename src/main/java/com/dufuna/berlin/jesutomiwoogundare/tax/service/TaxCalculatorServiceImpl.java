@@ -79,4 +79,14 @@ public class TaxCalculatorServiceImpl implements TaxCalculatorService {
                 totalTax.setScale(MONEY_SCALE, ROUNDING),
                 breakdown);
     }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<TaxBracketDetails> getBrackets() {
+        return repository.findAllByOrderByLowerBoundAsc().stream()
+                .map(b -> new TaxBracketDetails(b.getLowerBound(), b.getUpperBound(), b.getRate()))
+                .toList();
+    }
 }
