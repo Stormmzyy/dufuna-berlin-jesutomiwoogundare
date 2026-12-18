@@ -1,7 +1,5 @@
 package com.dufuna.berlin.jesutomiwoogundare.tax.service;
 
-import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxBracketResponse;
-
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -22,7 +20,7 @@ public interface TaxCalculatorService {
     /**
      * Returns all stored tax brackets ordered by lower bound.
      *
-     * @return an unmodifiable list of bracket DTOs from lowest to highest
+     * @return an unmodifiable list of brackets from lowest to highest
      */
-    List<TaxBracketResponse> getBrackets();
+    List<TaxBracketDetails> getBrackets();
 }

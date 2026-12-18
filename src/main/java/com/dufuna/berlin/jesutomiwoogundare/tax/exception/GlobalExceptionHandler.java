@@ -2,9 +2,14 @@ package com.dufuna.berlin.jesutomiwoogundare.tax.exception;
 
 import com.dufuna.berlin.jesutomiwoogundare.tax.dto.ApiErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.util.StringUtils;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -15,10 +20,12 @@ import java.time.LocalDateTime;
 
 /**
  * Global exception handler that returns consistent JSON error responses
- * for all client errors across the tax API.
+ * for all client and server errors across the tax API.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     /**
      * Handles validation errors from {@code @Valid} request bodies.
@@ -42,12 +49,12 @@ public class GlobalExceptionHandler {
      *
      * @param ex      the exception raised by Spring MVC
      * @param request the current HTTP request
-     * @return a 400 response
+     * @return a 400 response naming the missing parameter
      */
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ApiErrorResponse> handleMissingParam(
             MissingServletRequestParameterException ex, HttpServletRequest request) {
-        return badRequest("Income is required", request);
+        return badRequest(StringUtils.capitalize(ex.getParameterName()) + " is required", request);
     }
 
     /**
@@ -55,12 +62,15 @@ public class GlobalExceptionHandler {
      *
      * @param ex      the exception raised by Spring MVC
      * @param request the current HTTP request
-     * @return a 400 response
+     * @return a 400 response naming the invalid parameter
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiErrorResponse> handleTypeMismatch(
             MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
-        return badRequest("Income must be a valid number", request);
+        Class<?> requiredType = ex.getRequiredType();
+        boolean numeric = requiredType != null && Number.class.isAssignableFrom(requiredType);
+        String problem = numeric ? " must be a valid number" : " has an invalid value";
+        return badRequest(StringUtils.capitalize(ex.getName()) + problem, request);
     }
 
     /**
@@ -89,13 +99,59 @@ public class GlobalExceptionHandler {
         return badRequest(ex.getMessage(), request);
     }
 
+    /**
+     * Handles an invalid server state, for example when no tax brackets are stored.
+     * The cause is logged and not exposed to the client.
+     *
+     * @param ex      the exception thrown by the service
+     * @param request the current HTTP request
+     * @return a 500 response with a generic message
+     */
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ApiErrorResponse> handleIllegalState(
+            IllegalStateException ex, HttpServletRequest request) {
+        LOGGER.error("Invalid server state while handling {}", request.getRequestURI(), ex);
+        return error(HttpStatus.INTERNAL_SERVER_ERROR,
+                "The service is not ready to handle this request", HttpHeaders.EMPTY, request);
+    }
+
+    /**
+     * Handles every exception without a more specific handler.
+     *
+     * <p>Spring MVC exceptions that define their own HTTP status, such as 404
+     * or 405, keep that status and their headers. Anything else is logged and
+     * returned as a 500 without exposing the cause.</p>
+     *
+     * @param ex      the unhandled exception
+     * @param request the current HTTP request
+     * @return a response with the matching status
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
+        if (ex instanceof ErrorResponse springError) {
+            HttpStatus status = HttpStatus.resolve(springError.getStatusCode().value());
+            if (status != null && status.is4xxClientError()) {
+                String detail = springError.getBody().getDetail();
+                String message = detail != null ? detail : status.getReasonPhrase();
+                return error(status, message, springError.getHeaders(), request);
+            }
+        }
+        LOGGER.error("Unexpected error while handling {}", request.getRequestURI(), ex);
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred", HttpHeaders.EMPTY, request);
+    }
+
     private ResponseEntity<ApiErrorResponse> badRequest(String message, HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, message, HttpHeaders.EMPTY, request);
+    }
+
+    private ResponseEntity<ApiErrorResponse> error(
+            HttpStatus status, String message, HttpHeaders headers, HttpServletRequest request) {
         ApiErrorResponse body = new ApiErrorResponse(
                 LocalDateTime.now(),
-                HttpStatus.BAD_REQUEST.value(),
-                HttpStatus.BAD_REQUEST.getReasonPhrase(),
+                status.value(),
+                status.getReasonPhrase(),
                 message,
                 request.getRequestURI());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+        return ResponseEntity.status(status).headers(headers).body(body);
     }
 }

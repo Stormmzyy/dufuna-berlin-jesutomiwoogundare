@@ -6,6 +6,7 @@ import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxBracketResponse;
 import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxCalculationRequest;
 import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxCalculationResponse;
 import com.dufuna.berlin.jesutomiwoogundare.tax.service.BracketTax;
+import com.dufuna.berlin.jesutomiwoogundare.tax.service.TaxBracketDetails;
 import com.dufuna.berlin.jesutomiwoogundare.tax.service.TaxCalculationResult;
 import com.dufuna.berlin.jesutomiwoogundare.tax.service.TaxCalculatorService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -103,7 +104,13 @@ public class TaxController {
                     @ApiResponse(responseCode = "200", description = "Brackets retrieved successfully")
             })
     public List<TaxBracketResponse> getBrackets() {
-        return taxCalculatorService.getBrackets();
+        return taxCalculatorService.getBrackets().stream()
+                .map(this::toTaxBracketResponse)
+                .toList();
+    }
+
+    private TaxBracketResponse toTaxBracketResponse(TaxBracketDetails bracket) {
+        return new TaxBracketResponse(bracket.lowerBound(), bracket.upperBound(), bracket.rate());
     }
 
     private TaxCalculationResponse toResponse(TaxCalculationResult result) {

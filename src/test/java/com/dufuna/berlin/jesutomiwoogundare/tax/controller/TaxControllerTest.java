@@ -1,7 +1,7 @@
 package com.dufuna.berlin.jesutomiwoogundare.tax.controller;
 
-import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxBracketResponse;
 import com.dufuna.berlin.jesutomiwoogundare.tax.service.BracketTax;
+import com.dufuna.berlin.jesutomiwoogundare.tax.service.TaxBracketDetails;
 import com.dufuna.berlin.jesutomiwoogundare.tax.service.TaxCalculationResult;
 import com.dufuna.berlin.jesutomiwoogundare.tax.service.TaxCalculatorService;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +19,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -77,8 +78,8 @@ class TaxControllerTest {
     @DisplayName("GET /api/v1/tax/brackets returns 200 with bracket list")
     void getBrackets_returnsOk() throws Exception {
         when(taxCalculatorService.getBrackets()).thenReturn(List.of(
-                new TaxBracketResponse(BigDecimal.ZERO, new BigDecimal("18200.00"), new BigDecimal("0.0000")),
-                new TaxBracketResponse(new BigDecimal("18200.00"), new BigDecimal("37000.00"), new BigDecimal("0.1900"))
+                new TaxBracketDetails(BigDecimal.ZERO, new BigDecimal("18200.00"), new BigDecimal("0.0000")),
+                new TaxBracketDetails(new BigDecimal("18200.00"), new BigDecimal("37000.00"), new BigDecimal("0.1900"))
         ));
 
         mockMvc.perform(get("/api/v1/tax/brackets"))
@@ -160,5 +161,48 @@ class TaxControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value("Income is required"));
+    }
+
+    @Test
+    @DisplayName("IllegalStateException returns 500 without exposing the cause")
+    void getCalculate_illegalState_returnsInternalServerError() throws Exception {
+        when(taxCalculatorService.calculateTax(any(BigDecimal.class)))
+                .thenThrow(new IllegalStateException("No tax brackets are configured"));
+
+        mockMvc.perform(get("/api/v1/tax/calculate").param("income", "50000"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.error").value("Internal Server Error"))
+                .andExpect(jsonPath("$.message").value("The service is not ready to handle this request"))
+                .andExpect(jsonPath("$.path").value("/api/v1/tax/calculate"));
+    }
+
+    @Test
+    @DisplayName("An unexpected exception returns 500 without exposing the cause")
+    void getBrackets_unexpectedException_returnsInternalServerError() throws Exception {
+        when(taxCalculatorService.getBrackets()).thenThrow(new RuntimeException("internal detail"));
+
+        mockMvc.perform(get("/api/v1/tax/brackets"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.message").value("An unexpected error occurred"));
+    }
+
+    @Test
+    @DisplayName("An unsupported method keeps its 405 status and Allow header")
+    void postBrackets_returnsMethodNotAllowed() throws Exception {
+        mockMvc.perform(post("/api/v1/tax/brackets"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", "GET"))
+                .andExpect(jsonPath("$.status").value(405));
+    }
+
+    @Test
+    @DisplayName("An unknown path keeps its 404 status")
+    void getUnknownPath_returnsNotFound() throws Exception {
+        mockMvc.perform(get("/api/v1/tax/unknown"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.path").value("/api/v1/tax/unknown"));
     }
 }

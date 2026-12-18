@@ -1,6 +1,5 @@
 package com.dufuna.berlin.jesutomiwoogundare.tax.service;
 
-import com.dufuna.berlin.jesutomiwoogundare.tax.dto.TaxBracketResponse;
 import com.dufuna.berlin.jesutomiwoogundare.tax.entity.TaxBracket;
 import com.dufuna.berlin.jesutomiwoogundare.tax.repository.TaxBracketRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -141,11 +140,11 @@ class TaxCalculatorServiceImplTest {
     }
 
     @Test
-    @DisplayName("getBrackets returns all brackets as DTOs ordered by lower bound")
-    void getBrackets_returnsBracketDtosOrderedByLowerBound() {
+    @DisplayName("getBrackets returns all brackets ordered by lower bound")
+    void getBrackets_returnsBracketsOrderedByLowerBound() {
         givenAustralianResidentBrackets();
 
-        List<TaxBracketResponse> brackets = service().getBrackets();
+        List<TaxBracketDetails> brackets = service().getBrackets();
 
         assertThat(brackets).hasSize(5);
         assertThat(brackets.get(0).lowerBound()).isEqualByComparingTo(BigDecimal.ZERO);

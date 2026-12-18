@@ -276,6 +276,38 @@ All errors return a consistent JSON structure:
 | GET with `?income=abc` | `Income must be a valid number` |
 | GET without `income` | `Income is required` |
 
+For query parameters, the message is built from the parameter name. Unknown paths (`404`) and unsupported methods (`405`) use the same format, and so do server errors (`500`), which are logged and return a generic message so internal details are never exposed:
+
+| Server error | Message |
+| --- | --- |
+| No tax brackets stored, or another invalid server state | `The service is not ready to handle this request` |
+| Any other unexpected error | `An unexpected error occurred` |
+
+##### CORS
+
+Browser applications can call `/api/**` with GET and POST only from the origins listed in `app.cors.allowed-origins`. The default in `application.properties` is `http://localhost:3000`, and requests from any other origin get `403 Forbidden`. Tools that send no `Origin` header, such as `curl`, are not affected.
+
+To allow other origins, use a comma-separated list. Include the scheme and port, with no trailing slash. The list replaces the default, so add `http://localhost:3000` again if you still need it.
+
+Either edit `src/main/resources/application.properties`:
+
+```properties
+app.cors.allowed-origins=https://app.example.com,https://admin.example.com
+```
+
+Or set the `APP_CORS_ALLOWED_ORIGINS` environment variable, which overrides the file without a code change:
+
+```bash
+APP_CORS_ALLOWED_ORIGINS="https://app.example.com,https://admin.example.com" java -jar target/address-1.0-SNAPSHOT.jar
+```
+
+In PowerShell:
+
+```powershell
+$env:APP_CORS_ALLOWED_ORIGINS = "https://app.example.com,https://admin.example.com"
+java -jar target/address-1.0-SNAPSHOT.jar
+```
+
 ##### Swagger UI and health
 
 - **Swagger UI**: [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) -- interactive documentation where you can try each endpoint in the browser.
@@ -296,7 +328,7 @@ Note: the totals follow the bracket rules exactly. The reference Excel video wor
 
 #### Microservices
 
-The tax calculator is a self-contained Spring Boot application with its own database, REST API and health endpoint. It could run as an independent microservice that other applications call over HTTP: a payroll system, a financial planning tool or a web frontend could each POST an income to `/api/v1/tax/calculate` and receive the tax breakdown without knowing how the calculation works or where the brackets are stored. The versioned API path (`/api/v1/`) allows the service to evolve its contract without breaking existing clients, the CORS configuration lets browser-based applications call it directly, and the Swagger UI makes it easy for new consumers to discover and test the endpoints.
+The tax calculator is a self-contained Spring Boot application with its own database, REST API and health endpoint. It could run as an independent microservice that other applications call over HTTP: a payroll system, a financial planning tool or a web frontend could each POST an income to `/api/v1/tax/calculate` and receive the tax breakdown without knowing how the calculation works or where the brackets are stored. The versioned API path (`/api/v1/`) allows the service to evolve its contract without breaking existing clients, the configurable CORS origins let trusted browser-based applications call it directly, and the Swagger UI makes it easy for new consumers to discover and test the endpoints.
 
 ### From IntelliJ IDEA
 
@@ -326,8 +358,9 @@ mvn test -Dtest=TaxCalculatorServiceImplTest
 | `TaxBracketDataInitializerTest` | A `@SpringBootTest` that checks the 5 brackets are seeded on startup and that running the seeder again does not duplicate them. |
 | `SimpleLekkiPropertyRepositoryImplTest` | `save`, `findById` (existing and missing ID), `findAll` (empty and non-empty), `update` (existing and missing ID) and null properties. |
 | `MockLekkiPropertyServiceTest` | Each service method against a real `SimpleLekkiPropertyRepositoryImpl`, plus the null repository check in the constructor. |
-| `TaxControllerTest` | A `@WebMvcTest` covering POST calculate 200, GET calculate 200, GET brackets 200, and all 400 error paths (negative, missing, non-numeric and malformed JSON for both POST and GET). |
-| `TaxApiIntegrationTest` | A `@SpringBootTest` integration test that POSTs to `/api/v1/tax/calculate` end to end and checks that income 50,000 gives totalTax 7,797.00. |
+| `TaxControllerTest` | A `@WebMvcTest` covering POST calculate 200, GET calculate 200, GET brackets 200, and all 400 error paths (negative, missing, non-numeric and malformed JSON for both POST and GET), plus the 404, 405 and 500 error responses. |
+| `CorsConfigTest` | A `@WebMvcTest` that checks the default origin is allowed, other origins are rejected and a comma-separated list is supported. |
+| `TaxApiIntegrationTest` | A `@SpringBootTest` integration test that calls POST and GET `/api/v1/tax/calculate` (income 50,000 gives totalTax 7,797.00), GET `/api/v1/tax/brackets` and GET `/actuator/health` end to end. |
 
 The Spring Boot tests use an in-memory H2 database (configured in `src/test/resources/application.properties`), so running the tests never touches `./data`.
 
@@ -381,6 +414,7 @@ The Spring Boot tests use an in-memory H2 database (configured in `src/test/reso
     │   │                       │   └── TaxBracketRepository.java
     │   │                       └── service
     │   │                           ├── BracketTax.java
+    │   │                           ├── TaxBracketDetails.java
     │   │                           ├── TaxCalculationResult.java
     │   │                           ├── TaxCalculatorService.java
     │   │                           └── TaxCalculatorServiceImpl.java
@@ -399,6 +433,7 @@ The Spring Boot tests use an in-memory H2 database (configured in `src/test/reso
         │                   │       └── MockLekkiPropertyServiceTest.java
         │                   └── tax
         │                       ├── config
+        │                       │   ├── CorsConfigTest.java
         │                       │   └── TaxBracketDataInitializerTest.java
         │                       ├── controller
         │                       │   ├── TaxApiIntegrationTest.java
@@ -420,13 +455,13 @@ All packages sit under the base package `com.dufuna.berlin.jesutomiwoogundare`.
 | `model` | 3 | `LekkiProperty`, a plain Java class describing a property: ID, address, type, room counts (bedrooms, sitting rooms, kitchens, bathrooms, toilets), owner, description and a validity period (`validFrom` and `validTo` as `LocalDate`). It provides getters and setters and overrides `toString`, `equals` and `hashCode`. |
 | `practice` | 4 | `CollectionsPractice`, a program that creates sample `LekkiProperty` objects and uses them to practise `ArrayList`, `HashSet`, `TreeSet`, `HashMap`, `Queue` (`ArrayDeque`), `String`, `Object`, `Exception` and `System`. |
 | `tax` | 6 | `TaxCalculatorApplication`, the `@SpringBootApplication` entry point for the tax calculator. |
-| `tax.config` | 6, 7 | `TaxBracketDataInitializer`, which seeds the Australian resident tax brackets on startup only when the table is empty. `CorsConfig`, which allows GET and POST on `/api/**` from any origin. `OpenApiConfig`, which sets the Swagger UI title and description. |
+| `tax.config` | 6, 7 | `TaxBracketDataInitializer`, which seeds the Australian resident tax brackets on startup only when the table is empty. `CorsConfig`, which allows GET and POST on `/api/**` from the origins in `app.cors.allowed-origins`. `OpenApiConfig`, which sets the Swagger UI title and description. |
 | `tax.controller` | 6, 7 | `TaxController`, the REST controller for `POST /api/v1/tax/calculate`, `GET /api/v1/tax/calculate` and `GET /api/v1/tax/brackets`. Uses request/response DTOs and delegates to `TaxCalculatorService`. |
 | `tax.dto` | 7 | `TaxCalculationRequest`, `TaxCalculationResponse`, `BracketTaxResponse`, `TaxBracketResponse` and `ApiErrorResponse`, all Java records used for JSON serialization. |
 | `tax.entity` | 6 | `TaxBracket`, a JPA entity with `id`, `lowerBound`, `upperBound` (`null` for the top bracket) and `rate`, all amounts as `BigDecimal`. |
-| `tax.exception` | 7 | `GlobalExceptionHandler`, a `@RestControllerAdvice` that returns consistent `ApiErrorResponse` JSON for validation errors, type mismatches, missing parameters, malformed JSON and business rule violations. |
+| `tax.exception` | 7 | `GlobalExceptionHandler`, a `@RestControllerAdvice` that returns consistent `ApiErrorResponse` JSON for validation errors, type mismatches, missing parameters, malformed JSON, business rule violations and unexpected server errors. |
 | `tax.repository` | 6 | `TaxBracketRepository`, a Spring Data `JpaRepository` with `findAllByOrderByLowerBoundAsc`. |
-| `tax.service` | 6, 7 | `TaxCalculatorService`, the service interface with `calculateTax` and `getBrackets`. `TaxCalculatorServiceImpl`, which calculates the tax progressively and maps brackets to DTOs. `TaxCalculationResult` and `BracketTax` records for the domain model. |
+| `tax.service` | 6, 7 | `TaxCalculatorService`, the service interface with `calculateTax` and `getBrackets`. `TaxCalculatorServiceImpl`, which calculates the tax progressively and returns the stored brackets. `TaxCalculationResult`, `BracketTax` and `TaxBracketDetails` records for the domain model, which `TaxController` maps to DTOs. |
 
 Build output goes to `target/` and the H2 database goes to `data/`. Neither is tracked in Git.
 
@@ -453,8 +488,9 @@ Tax calculator settings are defined in `src/main/resources/application.propertie
 | `server.port` | `8080` |
 | `spring.datasource.url` | `jdbc:h2:file:./data/taxdb` |
 | `spring.jpa.hibernate.ddl-auto` | `update` |
+| `app.cors.allowed-origins` | `http://localhost:3000` (comma-separated list, see [CORS](#cors)) |
 
-No environment variables or external services are required to run the applications.
+No environment variables or external services are required to run the applications. `APP_CORS_ALLOWED_ORIGINS` is optional and overrides `app.cors.allowed-origins`.
 
 ## Development Workflow
 
